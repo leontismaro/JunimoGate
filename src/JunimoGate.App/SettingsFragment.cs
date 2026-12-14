@@ -59,6 +59,7 @@ public sealed class SettingsFragment : Fragment
             ?? throw new InvalidOperationException("The cache cleanup action is unavailable.");
         repairButton.Click += OnRepairClicked;
         cleanupButton.Click += OnCleanupClicked;
+        WebDavPanel.Attach(view);
     }
 
     public override void OnStart()

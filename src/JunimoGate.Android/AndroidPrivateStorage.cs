@@ -50,6 +50,9 @@ public static class AndroidPrivateStorage
                 .ConfigureAwait(false);
 
             var userDataRoot = Path.Combine(root, UserDataDirectoryName);
+            new Core.SyncSnapshot(userDataRoot, Core.SyncScope.Mods).Recover();
+            if (safeContext.GetExternalFilesDir(null)?.AbsolutePath is { } external)
+                new Core.SyncSnapshot(external, Core.SyncScope.Saves).Recover();
             Directory.CreateDirectory(userDataRoot);
             RejectReparsePoint(userDataRoot);
             var legacySmapiRoot = Path.Combine(root, RuntimeDirectoryName, "smapi");
