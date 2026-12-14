@@ -79,6 +79,7 @@ fi
 
 branch="$(python3 - "$temporary" <<'PY'
 import json
+import os
 import re
 import sys
 
@@ -207,10 +208,14 @@ def validate_candidate(value, location, expected_package=None):
         elif (len(current) == 1 and len(history) > 1 and
               history[-1] == current[0] and TESTED_PLAY_CERTIFICATE in history[:-1]):
             expected_status = "KnownTestedAfterRotation"
+        elif (os.environ.get("JunimoGateChannel245", "").lower() == "true"
+              and value["versionName"] == "1.6.15.3" and version_code == 245):
+            expected_status = "ChannelPublisherUnverified"
         else:
             expected_status = "Unrecognized"
-        expected_allows = expected_status in {"KnownTested", "KnownTestedAfterRotation"}
-        expected_match = TESTED_PLAY_CERTIFICATE if expected_allows else None
+        tested = expected_status in {"KnownTested", "KnownTestedAfterRotation"}
+        expected_allows = tested or expected_status == "ChannelPublisherUnverified"
+        expected_match = TESTED_PLAY_CERTIFICATE if tested else None
     else:
         expected_status = "NotConfigured"
         expected_allows = False

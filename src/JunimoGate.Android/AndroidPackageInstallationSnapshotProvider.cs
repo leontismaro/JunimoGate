@@ -58,6 +58,11 @@ public sealed class AndroidPackageInstallationSnapshotProvider : IPackageInstall
             signingIdentity,
             sources,
             packageInfo.LastUpdateTime);
+        if (snapshot.SigningIdentity is { } identity && snapshot.PackageName == KnownGameCertificate.PlayPackageName)
+        {
+            var status = KnownGameCertificate.Verify(snapshot.PackageName, identity).Status;
+            JunimoGateLog.Info("JunimoGate.Package", $"game-certificate status={status} signers={identity.CurrentSignerDigests.Count}");
+        }
         return ValueTask.FromResult<PackageInstallationSnapshot?>(snapshot);
     }
 
@@ -65,60 +70,11 @@ public sealed class AndroidPackageInstallationSnapshotProvider : IPackageInstall
         PackageInfo packageInfo,
         ApplicationInfo applicationInfo)
     {
-        if (string.IsNullOrWhiteSpace(applicationInfo.SourceDir))
-        {
-            throw new InvalidOperationException("The base APK source metadata is missing.");
-        }
-
-        var sources = new List<PackageApkSourceSnapshot>
-        {
-            CreateSourceSnapshot(applicationInfo.SourceDir, isBase: true, splitName: null),
-        };
-        var splitNames = packageInfo.SplitNames;
-        var splitSourceDirs = applicationInfo.SplitSourceDirs;
-        if (splitNames is null && splitSourceDirs is null)
-        {
-            return sources;
-        }
-
-        if (splitNames is null ||
-            splitSourceDirs is null ||
-            splitNames.Count != splitSourceDirs.Count)
-        {
-            throw new InvalidOperationException("Split APK names and source paths are not aligned.");
-        }
-
-        for (var index = 0; index < splitNames.Count; index++)
-        {
-            if (string.IsNullOrWhiteSpace(splitNames[index]) ||
-                string.IsNullOrWhiteSpace(splitSourceDirs[index]))
-            {
-                throw new InvalidOperationException("Split APK metadata contains a missing name or source path.");
-            }
-
-            sources.Add(CreateSourceSnapshot(
-                splitSourceDirs[index],
-                isBase: false,
-                splitNames[index]));
-        }
-
-        return sources;
-    }
-
-    private static PackageApkSourceSnapshot CreateSourceSnapshot(string sourcePath, bool isBase, string? splitName)
-    {
-        var file = new FileInfo(sourcePath);
-        if (!file.Exists)
-        {
-            throw new InvalidOperationException("An installed APK source is missing.");
-        }
-
-        return new PackageApkSourceSnapshot(
-            file.FullName,
-            isBase,
-            splitName,
-            file.Length,
-            new DateTimeOffset(file.LastWriteTimeUtc).ToUnixTimeMilliseconds());
+        var names = packageInfo.SplitNames;
+        var paths = applicationInfo.SplitSourceDirs;
+        JunimoGateLog.Info("JunimoGate.Package",
+            $"apk-sources splitNames={names?.Count.ToString() ?? "null"} splitSourceDirs={paths?.Count.ToString() ?? "null"}");
+        return InstalledApkSources.Read(applicationInfo.SourceDir, names, paths);
     }
 
     private static SigningIdentity? ReadSigningIdentity(PackageInfo packageInfo)

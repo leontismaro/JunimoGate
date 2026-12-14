@@ -47,6 +47,23 @@ public sealed class SigningIdentity
     /// <summary>Gets the oldest-to-newest signer rotation history, including the current signer as its final item.</summary>
     public ReadOnlyCollection<Sha256Digest> RotationHistory { get; }
 
+    // The existing app and host pass only the signer and package name to Verify.
+    // Scope the opt-in to a live snapshot, without modifying its certificate data.
+    internal bool IsChannelInstall { get; private init; }
+
+    internal SigningIdentity ForPackage(string? packageName, string? versionName, long? code, bool fromSnapshot)
+    {
+        var channel = false;
+#if JUNIMOGATE_CHANNEL_245
+        channel = (fromSnapshot || IsChannelInstall) &&
+            packageName == KnownGameCertificate.PlayPackageName &&
+            versionName == "1.6.15.3" && code == 245;
+#endif
+        return IsChannelInstall == channel
+            ? this
+            : new SigningIdentity(CurrentSignerDigests, RotationHistory) { IsChannelInstall = channel };
+    }
+
     private static Sha256Digest RequireValidDigest(Sha256Digest digest)
     {
         if (!digest.IsValid)
@@ -203,7 +220,7 @@ public sealed record GameInstallationIdentity
         PackageName = packageName;
         VersionName = versionName;
         LongVersionCode = longVersionCode;
-        SigningIdentity = signingIdentity;
+        SigningIdentity = signingIdentity.ForPackage(packageName, versionName, longVersionCode, fromSnapshot: false);
         SelectedAbi = selectedAbi;
         ApkSources = Array.AsReadOnly(orderedSources);
     }

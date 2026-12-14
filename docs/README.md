@@ -5,6 +5,7 @@
 - [Startup chain](startup-chain.md)
 - [SMAPI architecture](smapi-architecture.md)
 - [Compatibility model](compatibility.md)
+- [Android 16 单 APK 兼容修复与验证范围](android-single-apk.zh-CN.md)
 - [Save serializer bridge](android-save-serializer.md)
 - [Mod assembly binding](mod-assembly-binding.md)
 - [Version and cache identities](versioning.md)

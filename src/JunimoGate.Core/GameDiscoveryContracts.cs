@@ -52,7 +52,7 @@ public sealed record PackageInstallationSnapshot
         PackageName = packageName;
         VersionName = versionName;
         LongVersionCode = longVersionCode;
-        SigningIdentity = signingIdentity;
+        SigningIdentity = signingIdentity?.ForPackage(packageName, versionName, longVersionCode, fromSnapshot: true);
         ApkSources = Array.AsReadOnly(sources);
         LastUpdateTimeUtcMilliseconds = lastUpdateTimeUtcMilliseconds;
     }

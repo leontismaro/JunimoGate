@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using JunimoGate.Android;
 using JunimoGate.Core;
 using JunimoGate.Extraction;
 using JunimoGate.Tests;
@@ -24,6 +25,59 @@ WorkspaceCacheKey Key(
     WorkspaceCacheKey.Create(packageName, versionCode, abi, signing ?? new SigningIdentity([digestA]), sources ?? [digestA, digestB], extractor, recipe, smapi);
 
 return TestHarness.Run(
+    ("All null and empty split combinations yield the same base APK and update marker", () =>
+    {
+        var directory = CreateTestDirectory();
+        try
+        {
+            var path = WriteApk(directory, "base.apk", ["AndroidManifest.xml"]);
+            string? marker = null;
+            foreach (var names in new string[]?[] { null, [] })
+            foreach (var paths in new string[]?[] { null, [] })
+            {
+                var sources = InstalledApkSources.Read(path, names, paths);
+                var source = sources.Single();
+                TestHarness.True(source.IsBase && source.SplitName is null);
+                TestHarness.Equal(path, source.SourcePath);
+                var snapshot = new PackageInstallationSnapshot(KnownGameCertificate.PlayPackageName,
+                    "1.6.15.3", 245, TrustedSigning(), sources, 1234);
+                var actual = PackageUpdateMarker.Create(snapshot);
+                marker ??= actual;
+                TestHarness.Equal(marker, actual);
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }),
+    ("Nonempty split pairs keep their index and incomplete metadata fails closed", () =>
+    {
+        var directory = CreateTestDirectory();
+        try
+        {
+            var path = WriteApk(directory, "base.apk", ["AndroidManifest.xml"]);
+            var first = WriteApk(directory, "one.apk", ["a"]);
+            var second = WriteApk(directory, "two.apk", ["b"]);
+            var sources = InstalledApkSources.Read(path, ["z", "a"], [first, second]);
+            TestHarness.Equal(3, sources.Count);
+            TestHarness.True(sources[0].IsBase);
+            TestHarness.Equal(first, sources.Single(s => s.SplitName == "z").SourcePath);
+            TestHarness.Equal(second, sources.Single(s => s.SplitName == "a").SourcePath);
+            TestHarness.Throws<InvalidOperationException>(() => InstalledApkSources.Read(null, null, null));
+            TestHarness.Throws<InvalidOperationException>(() => InstalledApkSources.Read(path, ["a"], null));
+            TestHarness.Throws<InvalidOperationException>(() => InstalledApkSources.Read(path, null, [first]));
+            TestHarness.Throws<InvalidOperationException>(() => InstalledApkSources.Read(path, [], [first]));
+            TestHarness.Throws<InvalidOperationException>(() => InstalledApkSources.Read(path, ["a", "b"], [first]));
+            TestHarness.Throws<InvalidOperationException>(() => InstalledApkSources.Read(path, [" "], [first]));
+            TestHarness.Throws<InvalidOperationException>(() => InstalledApkSources.Read(path, ["a"], [""]));
+            TestHarness.Throws<InvalidOperationException>(() => InstalledApkSources.Read(path, ["a"], [first + ".missing"]));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }),
     ("APK classifier recognizes content with case and slash normalization", () =>
     {
         TestHarness.Equal(ApkContentRole.GameContent, ApkEntryRoleClassifier.Classify("ASSETS\\content\\Maps\\Farm.xnb"));
@@ -486,6 +540,64 @@ return TestHarness.Run(
         var source = new PackageApkSourceSnapshot(Path.Combine(Path.GetTempPath(), "unused.apk"), true, null);
         var scan = new ApkSourceAnalyzer().AnalyzeAsync(source, "base", cancellation.Token).AsTask().GetAwaiter().GetResult();
         TestHarness.Equal(GameDiscoveryErrorCodes.Cancelled, scan.Diagnostic!.Code);
+    }),
+    ("Product Deep Prepare extracts Content and ARM64 assemblies from one APK or separate splits", () =>
+    {
+        var directory = CreateTestDirectory();
+        try
+        {
+            using var store = BuildGameElfStore();
+            var content = ("assets/Content/Data/game.xnb", new byte[] { 1, 2, 3 }, (int?)null);
+            var assemblies = ("lib/arm64-v8a/libassemblies.arm64-v8a.blob.so", store.ToArray(), (int?)null);
+            var single = WriteBinaryApk(directory, "single.apk", [content, assemblies,
+                ("lib/x86_64/libassemblies.x86_64.blob.so", [0], null)], CompressionLevel.Optimal);
+            var basePath = WriteApk(directory, "base.apk", ["AndroidManifest.xml"]);
+            var codePath = WriteBinaryApk(directory, "one.apk", [assemblies]);
+            var contentPath = WriteBinaryApk(directory, "two.apk", [content]);
+            Check(InstalledApkSources.Read(single, [], null), 1);
+            Check(InstalledApkSources.Read(basePath, ["z", "a"], [codePath, contentPath]), 3);
+
+            void Check(IReadOnlyList<PackageApkSourceSnapshot> sources, int expectedCount)
+            {
+#if JUNIMOGATE_CHANNEL_245
+                var signer = new SigningIdentity([digestA], [digestA]);
+#else
+                var signer = TrustedSigning();
+#endif
+                var snapshot = new PackageInstallationSnapshot(KnownGameCertificate.PlayPackageName,
+                    "1.6.15.3", 245, signer, sources);
+                var session = GameInstallationPreparationSession.OpenAsync(snapshot, KnownGameCertificate.PlayPackageName)
+                    .AsTask().GetAwaiter().GetResult();
+                try
+                {
+                    TestHarness.True(session.Candidate.CertificateVerification.AllowsCodeExecution);
+                    TestHarness.Equal(signer.CurrentSignerDigests.Single(),
+                        session.Candidate.Installation.SigningIdentity.CurrentSignerDigests.Single());
+                    var root = Path.Combine(directory, $"runtime-{expectedCount}");
+                    var request = new WorkspacePreparationRequest(root, session.Candidate,
+                        new WorkspacePreparationOptions { RevalidateInstallation = false, ActivateWorkspace = false });
+                    var result = new GameWorkspacePreparer(new FixedCandidateRevalidator(session.Candidate))
+                        .PrepareAsync(request, session).AsTask().GetAwaiter().GetResult();
+                    TestHarness.Equal(WorkspacePreparationStatus.Built, result.Status);
+                    TestHarness.Equal(expectedCount, result.Metrics!.ApkFullHashCount);
+                    var path = result.WorkspacePath!;
+                    TestHarness.True(File.ReadAllBytes(Path.Combine(path, "Content/Data/game.xnb")).SequenceEqual(content.Item2));
+                    TestHarness.Equal("MZ-game", File.ReadAllText(Path.Combine(path, "assemblies/StardewValley.dll")));
+                    TestHarness.Equal("MZ-framework", File.ReadAllText(Path.Combine(path, "assemblies/MonoGame.Framework.dll")));
+                    var native = new NativeEntryInventoryProbe().ProbeAsync(result.ExecutionPlan!, session)
+                        .AsTask().GetAwaiter().GetResult();
+                    TestHarness.True(native.IsSuccess);
+                }
+                finally
+                {
+                    session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                }
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }),
     ("Product Deep Prepare reuses one verified APK session without payload rehash", (Action)(() =>
     {
@@ -1596,6 +1708,48 @@ static MemoryStream BuildElfStore(
     nameBytes.CopyTo(payload.AsSpan(64));
     imageData.CopyTo(payload.AsSpan((int)dataOffset));
 
+    return WrapElfPayload(payload, includePayloadSection);
+}
+
+static MemoryStream BuildGameElfStore()
+{
+    var names = new[] { "StardewValley.dll"u8.ToArray(), "MonoGame.Framework.dll"u8.ToArray() };
+    var images = new[] { "MZ-game"u8.ToArray(), BuildXalz("MZ-framework"u8.ToArray(), 1) };
+    using var payload = new MemoryStream();
+    using var writer = new BinaryWriter(payload);
+    writer.Write(AssemblyStoreV2.Magic);
+    writer.Write(AssemblyStoreV2.Arm64Version);
+    writer.Write(images.Length);
+    writer.Write(images.Length);
+    writer.Write(12 * images.Length);
+    for (var i = 0; i < images.Length; i++)
+    {
+        writer.Write((ulong)i + 1);
+        writer.Write(i);
+    }
+
+    var offset = (int)payload.Position + 28 * images.Length + names.Sum(n => 4 + n.Length);
+    for (var i = 0; i < images.Length; i++)
+    {
+        writer.Write(i);
+        writer.Write(offset);
+        writer.Write(images[i].Length);
+        writer.Write(new byte[16]); // no debug or config data
+        offset += images[i].Length;
+    }
+    foreach (var name in names)
+    {
+        writer.Write(name.Length);
+        writer.Write(name);
+    }
+    foreach (var image in images)
+        writer.Write(image);
+
+    return WrapElfPayload(payload.ToArray(), includePayloadSection: true);
+}
+
+static MemoryStream WrapElfPayload(byte[] payload, bool includePayloadSection)
+{
     var sectionNames = includePayloadSection
         ? "\0payload\0.shstrtab\0"u8.ToArray()
         : "\0missing\0.shstrtab\0"u8.ToArray();
