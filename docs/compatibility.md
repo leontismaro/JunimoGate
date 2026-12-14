@@ -6,7 +6,7 @@ JunimoGate evaluates whether the installed inputs satisfy the structures require
 
 Discovery records the selected package, version metadata, signer identity, base/split APK set, ABI, AssemblyStore role, and Content role. Package paths and device identifiers are not written to public reports.
 
-The current execution policy accepts only configured package and signer identities. `KnownTested` means that the signer matches a project fixture; it is not publisher certification or proof of account entitlement.
+The default execution policy accepts only configured package and signer identities. The [channel 245 build](android-single-apk.zh-CN.md) separately opts into unverified publishers for the installed Stardew Valley 1.6.15.3 build 245 package. Only use this build with trusted game installations. `KnownTested` means that the signer matches a project fixture; it is not publisher certification or proof of account entitlement.
 
 ## Game bridge
 

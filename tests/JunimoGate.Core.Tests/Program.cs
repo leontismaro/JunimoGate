@@ -207,6 +207,38 @@ return TestHarness.Run(
         TestHarness.Throws<ArgumentException>(() => new SigningIdentity([default(Sha256Digest)]));
         TestHarness.Throws<ArgumentException>(() => new SigningIdentity([]));
     }),
+    ("Channel build limits alternate signers to installed Stardew 1.6.15.3 build 245", () =>
+    {
+        const string game = KnownGameCertificate.PlayPackageName;
+        PackageInstallationSnapshot Snapshot(SigningIdentity? signer, string name = game, string version = "1.6.15.3", long code = 245) =>
+            new(name, version, code, signer, [new PackageApkSourceSnapshot("/game/base.apk", true, null, 123, 123)], 123);
+        GameCertificateVerification Verify(PackageInstallationSnapshot snapshot) =>
+            KnownGameCertificate.Verify(snapshot.PackageName!, snapshot.SigningIdentity!);
+
+        var signer = new SigningIdentity([digest1], [digest1]);
+        var first = Snapshot(signer);
+        var decision = Verify(first);
+#if JUNIMOGATE_CHANNEL_245
+        TestHarness.Equal(GameCertificateStatus.ChannelPublisherUnverified, decision.Status);
+        TestHarness.True(decision.AllowsCodeExecution);
+#else
+        TestHarness.Equal(GameCertificateStatus.Unrecognized, decision.Status);
+        TestHarness.False(decision.AllowsCodeExecution);
+#endif
+        TestHarness.True(decision.MatchedKnownCertificate is null);
+        TestHarness.Equal(digest1, first.SigningIdentity!.CurrentSignerDigests.Single());
+        TestHarness.Equal(digest1, first.SigningIdentity.RotationHistory.Single());
+        TestHarness.False(KnownGameCertificate.Verify(game, signer).AllowsCodeExecution);
+        TestHarness.False(Verify(Snapshot(first.SigningIdentity, code: 246)).AllowsCodeExecution);
+        TestHarness.False(Verify(Snapshot(first.SigningIdentity, version: "1.6.15.4")).AllowsCodeExecution);
+        TestHarness.False(Verify(Snapshot(first.SigningIdentity, name: game + "samsung")).AllowsCodeExecution);
+        TestHarness.True(Snapshot(null).SigningIdentity is null);
+        TestHarness.False(PackageUpdateMarker.Create(first) == PackageUpdateMarker.Create(Snapshot(new SigningIdentity([digest2]))));
+        var known = Sha256Digest.Parse(KnownGameCertificate.PlayCertificateSha256);
+        TestHarness.Equal(GameCertificateStatus.KnownTested, Verify(Snapshot(new SigningIdentity([known]))).Status);
+        TestHarness.Equal(GameCertificateStatus.KnownTestedAfterRotation,
+            Verify(Snapshot(new SigningIdentity([digest2], [known, digest2]))).Status);
+    }),
     ("Known game certificate directly matches the tested Play identity", () =>
     {
         var knownDigest = Sha256Digest.Parse(KnownGameCertificate.PlayCertificateSha256);

@@ -559,7 +559,11 @@ return TestHarness.Run(
 
             void Check(IReadOnlyList<PackageApkSourceSnapshot> sources, int expectedCount)
             {
+#if JUNIMOGATE_CHANNEL_245
+                var signer = new SigningIdentity([digestA], [digestA]);
+#else
                 var signer = TrustedSigning();
+#endif
                 var snapshot = new PackageInstallationSnapshot(KnownGameCertificate.PlayPackageName,
                     "1.6.15.3", 245, signer, sources);
                 var session = GameInstallationPreparationSession.OpenAsync(snapshot, KnownGameCertificate.PlayPackageName)

@@ -14,6 +14,9 @@ public enum GameCertificateStatus
 
     /// <summary>The package certificate is unrelated to the certificate tested by JunimoGate.</summary>
     Unrecognized,
+
+    /// <summary>The channel build permits this installation without verifying the publisher.</summary>
+    ChannelPublisherUnverified,
 }
 
 /// <summary>A certificate identity decision that can be enforced before extracted game code is executed.</summary>
@@ -40,7 +43,8 @@ public sealed record GameCertificateVerification
 
     /// <summary>Gets whether later workspace/host stages may execute code from this installation.</summary>
     public bool AllowsCodeExecution =>
-        Status is GameCertificateStatus.KnownTested or GameCertificateStatus.KnownTestedAfterRotation;
+        Status is GameCertificateStatus.KnownTested or GameCertificateStatus.KnownTestedAfterRotation
+            or GameCertificateStatus.ChannelPublisherUnverified;
 }
 
 /// <summary>The minimal package/certificate identity currently tested by JunimoGate.</summary>
@@ -92,6 +96,9 @@ public static class KnownGameCertificate
                 GameCertificateStatus.KnownTestedAfterRotation,
                 PlayCertificate);
         }
+
+        if (signingIdentity.IsChannelInstall)
+            return new GameCertificateVerification(GameCertificateStatus.ChannelPublisherUnverified, null);
 
         return new GameCertificateVerification(GameCertificateStatus.Unrecognized, null);
     }

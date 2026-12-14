@@ -4,6 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>13.0</LangVersion>
     <Deterministic>true</Deterministic>
+    <DefineConstants Condition="'$(JunimoGateChannel245)' == 'true'">$(DefineConstants);JUNIMOGATE_CHANNEL_245</DefineConstants>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <JunimoGateGameReferenceDir Condition="'$(JunimoGateGameReferenceDir)' == '' and '$(JUNIMOGATE_GAME_REFERENCE_DIR)' != ''">$(JUNIMOGATE_GAME_REFERENCE_DIR)</JunimoGateGameReferenceDir>
