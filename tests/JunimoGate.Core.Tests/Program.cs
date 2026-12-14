@@ -8,6 +8,12 @@ var digest2 = Sha256Digest.Parse(new string('2', 64));
 var digest3 = Sha256Digest.Parse(new string('3', 64));
 
 return TestHarness.Run(
+    ("WebDAV configuration and conflict policy", WebDavTests.Config),
+    ("Save comparison counts game days across seasons without clock tie breaks", WebDavTests.Dates),
+    ("Save merge keeps unique farms and sidecars and supports undo", () => WebDavTests.Merge().GetAwaiter().GetResult()),
+    ("Mod sync pairs profiles with library and recovers interrupted swaps", () => WebDavTests.Mods().GetAwaiter().GetResult()),
+    ("WebDAV archives reject traversal, duplicate and foreign paths", WebDavTests.UnsafePaths),
+    ("WebDAV roundtrip handles races, failed uploads and corruption", () => WebDavTests.Dav().GetAwaiter().GetResult()),
     ("SMAPI logs parse levels, multiline messages, and critical errors", () =>
     {
         var parsed = ProductLogParser.ParseSmapi("""

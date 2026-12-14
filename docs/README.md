@@ -9,6 +9,10 @@
 - [Mod assembly binding](mod-assembly-binding.md)
 - [Version and cache identities](versioning.md)
 
+## User guides
+
+- [WebDAV 存档、农场进度对比与 Mod 同步](webdav.zh-CN.md)
+
 ## Development
 
 - [Build environment](build-environment.md)
