@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/JunimoGate.Android/InstalledApkSources.cs" Link="InstalledApkSources.cs" />
     <Compile Include="../Shared/TestHarness.cs" Link="TestHarness.cs" />
     <PackageReference Include="K4os.Compression.LZ4" Version="1.3.8" />
     <ProjectReference Include="../../src/JunimoGate.Extraction/JunimoGate.Extraction.csproj" />
